@@ -8,6 +8,10 @@ fi
 # Uncomment the following line if you don't like systemctl's auto-paging feature:
 # export SYSTEMD_PAGER=
 
+export HISTSIZE=10000
+export HISTFILESIZE=20000
+export HISTCONTROL=ignoreboth:erasedups
+
 # User specific aliases and functions
 alias c=clear
 alias ls="ls -lh --color=auto"

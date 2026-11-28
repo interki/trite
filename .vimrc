@@ -96,6 +96,7 @@ augroup MarkdownCustom
 	" Syntax cleanup & Vimwiki-style concealed/colored links
   autocmd Syntax markdown silent! syntax clear
         \ htmlTag htmlEndTag htmlError markdownError markdownAutomaticLink
+        \ markdownLinkText markdownId markdownIdDeclaration
   autocmd Syntax markdown syntax region markdownLinkText
         \ matchgroup=markdownLinkDelimiter start="!\=\[\ze[^\]]\+\](" end="\]\ze("
         \ contains=@Spell nextgroup=markdownLink skipwhite
@@ -110,13 +111,14 @@ augroup MarkdownCustom
   autocmd FileType markdown nnoremap <buffer> <expr> <leader>g
         \ 'ciw' . MakeMdLink(expand('<cword>')) . "\<Esc>h"
   autocmd FileType markdown vnoremap <buffer> <leader>g
-        \ c<C-r>=MakeMdLink(@")<CR><Esc>h
+				\ c<C-r>=MakeMdLink(@")<CR><Esc>h
+	autocmd Syntax markdown syntax sync minlines=40 maxlines=150
 augroup END
 
 " Wiki search using location list (without jumping to first match)
 command! -nargs=1 WikiSearch
       \ silent! lvimgrep /<args>/j /home/think/OneDrive/Documents/notes/**/*.md
-nnoremap <leader>ws :WikiSearch<Space>
+nnoremap <leader>s :WikiSearch<Space>
 augroup WikiSearchRefinement
   autocmd!
   autocmd FileType qf nnoremap <buffer> <CR> <CR>:lclose<CR>
@@ -172,6 +174,41 @@ function! ToggleLimelightWithKeys()
 endfunction
 nnoremap <leader>i :call ToggleLimelightWithKeys()<CR>
 
+set wildoptions=pum
+set wildcharm=<C-Z>
+function! s:MruBuffers(ArgLead, CmdLine, CursorPos) abort
+	let l:bufs = getbufinfo({'buflisted': 1})
+	call sort(l:bufs, {a, b -> b.lastused - a.lastused})
+	let l:names = map(l:bufs, {_, v -> fnamemodify(v.name, ':~:.')})
+	if !empty(a:ArgLead)
+		call filter(l:names, {_, v -> fnamemodify(v, ':t') =~? '^' . escape(a:ArgLead, '\.^$*[]~')})
+	endif
+	return l:names
+endfunction
+command! -nargs=1 -complete=customlist,s:MruBuffers B buffer <args>
+nnoremap <leader>b :ls<CR>:B<Space>
+nnoremap <leader>m :B<Space><C-Z>
+
+"smoothbuffer traverse
+let [s:mru, s:idx] = [[bufnr('%')], 0]
+augroup SmoothMru
+    autocmd!
+    autocmd BufEnter * if !get(g:, 'mru_lock') && buflisted(bufnr('%'))
+        \ | let [s:mru, s:idx] = [[bufnr('%')] + filter(s:mru, 'v:val != bufnr("%")'), 0] | endif
+    autocmd BufDelete * call filter(s:mru, 'v:val != expand("<abuf>")')
+augroup END
+function! SmoothBufJump(dir) abort
+    let l:next = s:idx + (a:dir ==# 'H' ? 1 : -1)
+    if l:next >= 0 && l:next < len(s:mru)
+        let [s:idx, g:mru_lock, b:winview] = [l:next, 1, winsaveview()]
+        silent execute 'buffer ' . s:mru[s:idx]
+        if exists('b:winview') | call winrestview(b:winview) | endif
+        unlet g:mru_lock
+    endif
+endfunction
+nnoremap <silent> H :call SmoothBufJump('H')<CR>
+nnoremap <silent> L :call SmoothBufJump('L')<CR>
+
 iabbrev poeple people
 nnoremap <silent> <Leader>z :Buffers<CR>
 nnoremap <silent> <Leader>d :w !diff % -<CR>
@@ -193,7 +230,6 @@ noremap <C-j> }
 noremap <C-k> {
 inoremap <C-d> <esc> 
 inoremap kj <esc>
-nnoremap <Leader>s :VimwikiSearch 
 nnoremap <silent> <Leader>f :Files <C-R>=expand('%:h')<CR><CR>
 nnoremap <silent> <Esc> :noh<CR><Esc>
 nnoremap <Leader>8 a*p*[]<Esc>i
@@ -207,8 +243,9 @@ nnoremap <Leader>r mayap}p`a
 nnoremap <Leader>R mayapGo<Esc>p`a
 nnoremap Y ,
 nnoremap Q 1z=
-"nnoremap <silent> <leader>h :lvimgrep /^#\+/ %<CR>
 nnoremap <silent> <leader>h :lvimgrep /^#\+/ % <bar> lopen<CR>
+let g:nnn#set_default_mappings = 0
+nnoremap <silent> <leader>n :NnnPicker %:p:h<CR>
 
 function! VoicePaste()
   let l:clip = getreg('+') != '' ? getreg('+') : getreg('*')
@@ -230,8 +267,6 @@ command! -bang Buffers call fzf#run(fzf#wrap({
 			\ 'sink': 'buffer',
 			\ 'options': ['--exact', '--delimiter=/', '--nth=-1', '--query=^', '--tiebreak=index']
 			\ }, <bang>0))
-
-autocmd FileType markdown,vimwiki syntax sync minlines=40 maxlines=150
 
 function! ZigZagInvertSelection() range
 		let l:save_cursor = getpos('.')
@@ -291,112 +326,6 @@ function! ZigZagInvertSelection() range
 		call setpos('.', l:save_cursor)
 endfunction
 xnoremap Z :call ZigZagInvertSelection()<CR>
-
-"function! ZigZagInvertSelection() range
-    "" --- EFFICIENCY BLOCK START ---
-    "let l:save_lazy = &lazyredraw
-    "let l:save_ei = &eventignore
-    "setlocal lazyredraw
-    "setlocal eventignore=all
-    "silent! undojoin
-    "" --- EFFICIENCY BLOCK END ---
-
-    "let l:save_cursor = getpos('.')
-    "let l:start = a:firstline
-    "let l:end = a:lastline
-    
-    "let l:sw = shiftwidth()
-    "let l:indent_char = &expandtab ? ' ' : '	'
-    
-    "" Step 1: Snapshot original indents and find the true structural baseline
-    "let l:min_indent = -1
-    "let l:orig_indents = []
-    
-    "let l:current_line = l:start
-    "while l:current_line <= l:end
-        "let l:line_text = getline(l:current_line)
-        "let l:ind = (l:line_text =~ '^\s*$') ? -1 : indent(l:current_line)
-        "call add(l:orig_indents, l:ind)
-        "if l:ind != -1 && (l:min_indent == -1 || l:ind < l:min_indent)
-            "let l:min_indent = l:ind
-        "endif
-        "let l:current_line += 1
-    "endwhile
-
-    "if l:min_indent == -1
-        "" --- CLEANUP ON EARLY EXIT ---
-        "let &lazyredraw = l:save_lazy
-        "let &eventignore = l:save_ei
-        "return 
-    "endif
-
-    "" Step 2: Safely determine global layout state (A or B) using the completed snapshot
-    "let l:is_state_b = 0
-    "for l:ind in l:orig_indents
-        "if l:ind == l:min_indent + l:sw | let l:is_state_b = 1 | break | endif
-        "if l:ind == l:min_indent | break | endif
-    "endfor
-
-    "" Step 3: Traverse and apply the mathematical toggle rules using the snapshot
-    "let l:active_parent_is_p1 = 1
-    "let l:idx = 0
-    "let l:current_line = l:start
-    
-    "while l:current_line <= l:end
-        "let l:ind = l:orig_indents[l:idx]
-        "if l:ind != -1
-            "" Track active parent tree context safely using original unmutated values
-            "if l:ind == l:min_indent
-                "let l:active_parent_is_p1 = !l:is_state_b
-            "elseif l:ind == l:min_indent + l:sw
-                "let l:active_parent_is_p1 = l:is_state_b
-            "endif
-
-            "" Execute perfectly mirrored structural shifts
-            "if l:active_parent_is_p1
-                "let l:new_size = l:ind + (l:is_state_b ? -l:sw : l:sw)
-            "else
-                "let l:new_size = (l:ind <= l:min_indent + l:sw) ? (l:ind + (l:is_state_b ? l:sw : -l:sw)) : l:ind
-            "endif
-
-            "" Commit text change directly to the file buffer
-            "let l:clean_text = substitute(getline(l:current_line), '^\s*', '', '')
-            "let l:new_leading = repeat(l:indent_char, &expandtab ? l:new_size : (l:new_size / l:sw))
-            "call setline(l:current_line, l:new_leading . l:clean_text)
-        "endif
-        "let l:idx += 1
-        "" --- RESTORE THE SYSTEM ITERATOR LOOP ---
-        "let l:current_line += 1
-    "endwhile
-    
-    "call setpos('.', l:save_cursor)
-
-    "" --- EFFICIENCY RESTORE START ---
-    "let &lazyredraw = l:save_lazy
-    "let &eventignore = l:save_ei
-    "" --- EFFICIENCY RESTORE END ---
-"endfunction
-"vnoremap <silent> <Leader>z :call ZigZagInvertSelection()<CR>
-
-"smoothbuffer traverse
-let [s:mru, s:idx] = [[bufnr('%')], 0]
-augroup SmoothMru
-    autocmd!
-    autocmd BufEnter * if !get(g:, 'mru_lock') && buflisted(bufnr('%'))
-        \ | let [s:mru, s:idx] = [[bufnr('%')] + filter(s:mru, 'v:val != bufnr("%")'), 0] | endif
-    autocmd BufDelete * call filter(s:mru, 'v:val != expand("<abuf>")')
-augroup END
-function! SmoothBufJump(dir) abort
-    let l:next = s:idx + (a:dir ==# 'H' ? 1 : -1)
-    if l:next >= 0 && l:next < len(s:mru)
-        let [s:idx, g:mru_lock, b:winview] = [l:next, 1, winsaveview()]
-        silent execute 'buffer ' . s:mru[s:idx]
-        if exists('b:winview') | call winrestview(b:winview) | endif
-        unlet g:mru_lock
-    endif
-endfunction
-nnoremap <silent> H :call SmoothBufJump('H')<CR>
-nnoremap <silent> L :call SmoothBufJump('L')<CR>
 
 " --- 1. Shared Wiki Header Sync (Comment out safely anytime) ---
 function! SyncWikiHeader(cur, dir) abort
@@ -487,21 +416,4 @@ augroup FixOneDrive
   autocmd!
   autocmd BufWriteCmd ~/OneDrive/* call WriteOneDriveFile()
 augroup END
-
-"combined, 2 binds
-set wildoptions=pum
-set wildcharm=<C-Z>
-function! s:MruBuffers(ArgLead, CmdLine, CursorPos) abort
-	let l:bufs = getbufinfo({'buflisted': 1})
-	call sort(l:bufs, {a, b -> b.lastused - a.lastused})
-	let l:names = map(l:bufs, {_, v -> fnamemodify(v.name, ':~:.')})
-	if !empty(a:ArgLead)
-		call filter(l:names, {_, v -> fnamemodify(v, ':t') =~? '^' . escape(a:ArgLead, '\.^$*[]~')})
-	endif
-	return l:names
-endfunction
-command! -nargs=1 -complete=customlist,s:MruBuffers B buffer <args>
-nnoremap <leader>b :ls<CR>:B<Space>
-nnoremap <leader>m :B<Space><C-Z>
-
 
