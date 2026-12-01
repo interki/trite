@@ -5,18 +5,13 @@ source $VIMRUNTIME/defaults.vim
 "syntax enable
 "filetype plugin on
 "syntax on
-set hlsearch
-packadd nohlsearch
 "set incsearch
 "set backspace=2
 "set mouse=a
 "set t_Co=256
-set autoindent
-set hidden
 "set wildmenu
 "set wrapscan
 "set encoding=utf-8
-"set complete+=k
 
 " vim=plug automatic installation
 if empty(glob('~/.vim/autoload/plug.vim'))
@@ -36,6 +31,10 @@ Plug 'justinmk/vim-sneak'
 
 call plug#end()
 
+set hlsearch
+packadd nohlsearch
+set autoindent
+set hidden
 set termguicolors
 colorscheme hybrid
 set background=light
@@ -45,7 +44,10 @@ set number
 set shiftwidth=2
 set tabstop=2
 set scrolloff=5
-set dictionary+=/usr/share/dict/cracklib-small 
+set dictionary=/usr/share/dict/british-english
+set complete+=k
+set spelllang=en_gb
+"set complete+=kspell
 set thesaurus+=/home/think/.vim/thesaurus/mthesaur.txt
 set ignorecase
 set smartcase
@@ -54,7 +56,7 @@ set tw=80
 set fo+=awt  
 
 if has('gui_running')
-	set guifont=Liberation\ Mono\ 12
+	"set guifont=Liberation\ Mono\ 12
 	set guifont=Cousine\ 12
 	highlight Normal guibg=#e3e3e3
 	"set guicursor=a:blinkwait1000-blinkon1000-blinkoff1000
@@ -65,18 +67,6 @@ if has('gui_running')
 	set belloff=all
 	set guioptions=c
 endif
-
-" Save automatically on text changes or insert leave
-" autocmd TextChanged,InsertLeave * silent! wall
-
-"augroup FixOneDrive
-  "autocmd!
-  "autocmd BufWriteCmd ~/OneDrive/*
-        "\ if &readonly | echoerr "E45: 'readonly' option is set" | else |
-        "\   call writefile(getline(1, '$') + (&eol || !&bin ? [''] : []),
-        "\     expand('<afile>:p'), 'b') | setlocal nomodified | silent! checktime |
-        "\ endif
-"augroup END
 
 "wiki
 nnoremap <leader>ww :edit /home/think/OneDrive/Documents/notes/index.md<CR>
@@ -93,8 +83,7 @@ endfunction
 augroup MarkdownCustom
   autocmd!
   autocmd BufWritePre * call mkdir(expand('<afile>:p:h'), 'p')
-	" Syntax cleanup & Vimwiki-style concealed/colored links
-  autocmd Syntax markdown silent! syntax clear
+	autocmd Syntax markdown silent! syntax clear
         \ htmlTag htmlEndTag htmlError markdownError markdownAutomaticLink
         \ markdownLinkText markdownId markdownIdDeclaration
   autocmd Syntax markdown syntax region markdownLinkText
@@ -105,8 +94,7 @@ augroup MarkdownCustom
         \ contained conceal
   autocmd Syntax markdown highlight markdownLinkText guifg=#005faf ctermfg=25
         \ gui=underline cterm=underline
-	" Conceal level, note paths & <leader>g link creation
-  autocmd FileType markdown setlocal conceallevel=2 concealcursor=nc
+	autocmd FileType markdown setlocal conceallevel=2 concealcursor=nc
   autocmd FileType markdown setlocal path=.,** suffixesadd+=.md isfname-=(,),[,]
   autocmd FileType markdown nnoremap <buffer> <expr> <leader>g
         \ 'ciw' . MakeMdLink(expand('<cword>')) . "\<Esc>h"
@@ -115,7 +103,7 @@ augroup MarkdownCustom
 	autocmd Syntax markdown syntax sync minlines=40 maxlines=150
 augroup END
 
-" Wiki search using location list (without jumping to first match)
+" wiki search
 command! -nargs=1 WikiSearch
       \ silent! lvimgrep /<args>/j /home/think/OneDrive/Documents/notes/**/*.md
 nnoremap <leader>s :WikiSearch<Space>
@@ -129,12 +117,19 @@ augroup END
 function! ToggleSpellCheck()
   set spell!
   if &spell
+		nnoremap } ]s
+    nnoremap { [s
+    nnoremap _ 1z=
+    nnoremap \| z=
     echo "Spellcheck ON"
   else
+		silent! nunmap }
+    silent! nunmap {
+    silent! nunmap _
+    silent! nunmap \|
     echo "Spellcheck OFF"
   endif
 endfunction
-"nnoremap <silent> <Leader>S :call ToggleSpellCheck()<CR>
 nnoremap <silent> <F2> :call ToggleSpellCheck()<CR>
 
 "Toggle location list
@@ -152,22 +147,17 @@ function! ToggleLocationList()
 endfunction
 nnoremap <silent> <leader>l :call ToggleLocationList()<CR>
 
-" 1. Track the active status of Limelight
 let g:limelight_keys_active = 0
 function! ToggleLimelightWithKeys()
-    " 2. Execute the actual plugin toggle
 		execute 'Limelight!!'
-		" 3. Swap the keybindings dynamically
-    if g:limelight_keys_active == 0
-        " Place mappings you want ONLY during Limelight here
-				nnoremap } }j
-				nnoremap { {{j
+		if g:limelight_keys_active == 0
+				nnoremap <C-j> }j
+        nnoremap <C-k> {{j
 				set scrolloff=15
         let g:limelight_keys_active = 1
     else
-        " Safely unmap those keys when Limelight is turned off
-				nnoremap } }
-				nnoremap { {
+				nnoremap <C-j> }
+				nnoremap <C-k> {
 				set scrolloff=5
         let g:limelight_keys_active = 0
     endif
@@ -218,19 +208,15 @@ noremap <silent> <Leader>p "+p
 noremap <silent> <Leader>y "+y
 nnoremap ; :
 nnoremap : ;
-nnoremap <C-PageUp> :bnext<CR>
-nnoremap <C-PageDown> :bprevious<CR>
-nnoremap L :bnext<CR>
-nnoremap H :bprevious<CR>
 nnoremap <Up> <C-y><C-y>
 nnoremap <Down> <C-e><C-e>
 nnoremap <C-l> <C-y><C-y><C-y>
 nnoremap <C-h> <C-e><C-e><C-e>
 noremap <C-j> }
 noremap <C-k> {
-inoremap <C-d> <esc> 
 inoremap kj <esc>
-nnoremap <silent> <Leader>f :Files <C-R>=expand('%:h')<CR><CR>
+"nnoremap <silent> <Leader>f :Files <C-R>=expand('%:h')<CR><CR>
+nnoremap <silent> <Leader>f :Files /home/think/OneDrive/Documents/notes<CR>
 nnoremap <silent> <Esc> :noh<CR><Esc>
 nnoremap <Leader>8 a*p*[]<Esc>i
 nnoremap <Leader>v GVgg
