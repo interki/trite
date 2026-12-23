@@ -232,6 +232,7 @@ nnoremap Q 1z=
 nnoremap <silent> <leader>h :lvimgrep /^#\+/ % <bar> lopen<CR>
 let g:nnn#set_default_mappings = 0
 nnoremap <silent> <leader>n :NnnPicker %:p:h<CR>
+noremap <Leader>- 70i-
 
 function! VoicePaste()
   let l:clip = getreg('+') != '' ? getreg('+') : getreg('*')
